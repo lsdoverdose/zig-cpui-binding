@@ -36,7 +36,7 @@ pub fn build(b: *std.Build) void {
 }
 ```
 
-The module supplies its own link dependencies. You do not need to run Cargo separately or import a C header. Build on the target OS and CPU architecture; on Windows, pass `-Dtarget=x86_64-windows-msvc` (or `aarch64-windows-msvc`) if your Rust toolchain uses MSVC instead of GNU.
+The module supplies its own link dependencies. You do not need to run Cargo separately or import a C header. After the first build, Zig caches the Cargo artifact and skips Cargo on Zig-only edits. To skip Cargo completely (for example, in a Rust-free environment), pass `.prebuilt = prebuilt_path` to `b.dependency("cpui", ...)` or `-Dprebuilt=/path/to/libcpui_zig_bridge.a` on the command line. Build on the target OS and CPU architecture; on Windows, pass `-Dtarget=x86_64-windows-msvc` (or `aarch64-windows-msvc`) if your Rust toolchain uses MSVC instead of GNU.
 
 ## First window
 

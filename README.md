@@ -21,7 +21,7 @@ From this checkout, run:
 zig build run-counter
 ```
 
-The [counter example](examples/counter.zig) shows how to update state on a click, bind a checkbox to a `bool`, and edit text using a caller-provided allocator. `zig build` builds and installs the example without opening a window. The build invokes Cargo automatically and uses the checked-in [lockfile](bridge/Cargo.lock); it may download dependencies the first time.
+The [counter example](examples/counter.zig) shows how to update state on a click, bind a checkbox to a `bool`, and edit text using a caller-provided allocator. `zig build` builds and installs the example without opening a window. Cargo is cached by Zig and skipped on subsequent Zig-only rebuilds; pass `-Dprebuilt=/path/to/libcpui_zig_bridge.a` (or `.lib` on Windows MSVC) to link a prebuilt bridge archive without Cargo at all.
 
 ## Documentation
 

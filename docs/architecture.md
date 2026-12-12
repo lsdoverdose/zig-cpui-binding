@@ -11,7 +11,7 @@ The Zig API calls CPUI through a small Rust static library. Upstream CPUI owns t
 | [Private C ABI](../include/cpui_ffi.h) | Defines status codes, borrowed byte ranges, frame handles, synchronous callbacks, and value structs. Zig translates this header at build time; [Rust mirrors its ABI types](../bridge/src/abi.rs). |
 | [Rust bridge](../bridge/src/lib.rs) | Connects the [event loop](../bridge/src/app.rs), [frame scopes](../bridge/src/frame.rs), [containers](../bridge/src/layout.rs), [widgets](../bridge/src/widgets.rs), and [text input](../bridge/src/text_input.rs) to upstream CPUI. |
 
-[The build script](../build.zig) maps native Linux (glibc), macOS, and Windows desktop targets (`x86_64` and `aarch64`) to their Rust triples, runs Cargo with `--locked`, and links the static archive and platform libraries or frameworks into consumers of the `cpui` module. [The Cargo manifest](../bridge/Cargo.toml) pins CPUI; [the lockfile](../bridge/Cargo.lock) pins its transitive dependencies across platforms. The C ABI is private and is not a compatibility promise for other consumers.
+[The build script](../build.zig) maps native Linux (glibc), macOS, and Windows desktop targets (`x86_64` and `aarch64`) to their Rust triples, runs Cargo with `--locked` (cached against tracked bridge source inputs), and links the static archive and platform libraries or frameworks into consumers of the `cpui` module. Passing `-Dprebuilt=<path>` links an existing static archive directly and skips Cargo. [The Cargo manifest](../bridge/Cargo.toml) pins CPUI; [the lockfile](../bridge/Cargo.lock) pins its transitive dependencies across platforms. The C ABI is private and is not a compatibility promise for other consumers.
 
 ## Ownership across the boundary
 
