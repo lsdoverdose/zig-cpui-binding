@@ -7,6 +7,18 @@ const ZIG_VERSION = "0.17.1";
 const UNIX_ARCHIVE = "libcpui_zig_bridge.a";
 const MSVC_ARCHIVE = "cpui_zig_bridge.lib";
 
+// Keep in sync with bridge/src so Zig caches the Cargo build when only Zig code changes.
+const BRIDGE_INPUTS = [_][]const u8{
+    "bridge/Cargo.lock",
+    "bridge/src/lib.rs",
+    "bridge/src/abi.rs",
+    "bridge/src/app.rs",
+    "bridge/src/frame.rs",
+    "bridge/src/layout.rs",
+    "bridge/src/text_input.rs",
+    "bridge/src/widgets.rs",
+};
+
 const MACOS_FRAMEWORKS = [_][]const u8{
     "AppKit",
     "Carbon",
@@ -54,7 +66,11 @@ pub fn build(b: *std.Build) void {
 
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const platform = resolvePlatform(b.graph.host.result, target.result);
+    const prebuilt = b.option(
+        std.Build.LazyPath,
+        "prebuilt",
+        "Path to a prebuilt CPUI bridge static library (skips Cargo)",
+    );
 
     const translated = b.addTranslateC(.{
         .root_source_file = b.path("include/cpui_ffi.h"),
@@ -68,12 +84,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "cpui_ffi", .module = translated }},
     };
     const cpui = b.addModule("cpui", binding_options);
-    const cargo = cargoCommand(b, "build", platform.rust_target, optimize);
-    cargo.addArg("--target-dir");
-    const cargo_dir = cargo.addOutputDirectoryArg2("cargo", .{ .make_absolute = true });
-    const profile = if (optimize == .debug) "debug" else "release";
-    const archive_path = b.fmt("{s}/{s}/{s}", .{ platform.rust_target, profile, platform.archive_name });
-    cpui.addObjectFile(cargo_dir.join(b.allocator, archive_path) catch @panic("out of memory"));
+    const cargo_build = attachBridge(b, cpui, target.result, optimize, prebuilt);
     linkPlatform(cpui, target.result);
 
     const counter = b.addExecutable(.{
@@ -85,11 +96,40 @@ pub fn build(b: *std.Build) void {
 
     const test_step = b.step("test", "Run Zig tests and CPUI offscreen integration tests");
     addTests(b, test_step, b.createModule(binding_options), cpui);
-    const cargo_test = cargoCommand(b, "test", platform.rust_target, optimize);
-    cargo_test.addArgs(&.{ "--lib", "--target-dir" });
-    cargo_test.addDirectoryArg2(cargo_dir, .{ .make_absolute = true });
-    test_step.dependOn(&cargo_test.step);
+    if (cargo_build) |built| {
+        const cargo_test = cargoCommand(b, "test", built.rust_target, optimize);
+        cargo_test.has_side_effects = true;
+        cargo_test.addArgs(&.{ "--lib", "--target-dir" });
+        cargo_test.addDirectoryArg2(built.target_dir, .{ .make_absolute = true });
+        test_step.dependOn(&cargo_test.step);
+    }
     addNativeSmoke(b, cpui);
+}
+
+const CargoBuild = struct {
+    rust_target: []const u8,
+    target_dir: std.Build.LazyPath,
+};
+
+fn attachBridge(
+    b: *std.Build,
+    cpui: *std.Build.Module,
+    target: std.Target,
+    optimize: std.builtin.Optimize,
+    prebuilt: ?std.Build.LazyPath,
+) ?CargoBuild {
+    if (prebuilt) |archive| {
+        cpui.addObjectFile(archive);
+        return null;
+    }
+    const platform = resolvePlatform(b.graph.host.result, target);
+    const cargo = cargoCommand(b, "build", platform.rust_target, optimize);
+    cargo.addArg("--target-dir");
+    const cargo_dir = cargo.addOutputDirectoryArg2("cargo", .{ .make_absolute = true });
+    const profile = if (optimize == .debug) "debug" else "release";
+    const archive_path = b.fmt("{s}/{s}/{s}", .{ platform.rust_target, profile, platform.archive_name });
+    cpui.addObjectFile(cargo_dir.join(b.allocator, archive_path) catch @panic("out of memory"));
+    return .{ .rust_target = platform.rust_target, .target_dir = cargo_dir };
 }
 
 fn resolvePlatform(host: std.Target, target: std.Target) Platform {
@@ -153,7 +193,7 @@ fn linkPlatform(cpui: *std.Build.Module, target: std.Target) void {
         .windows => {
             for (WINDOWS_LIBS) |lib| cpui.linkSystemLibrary(lib, .{ .use_pkg_config = .no });
         },
-        else => unreachable,
+        else => std.process.fatal("CPUI bindings support Linux, macOS, and Windows desktop targets", .{}),
     }
 }
 
@@ -164,10 +204,9 @@ fn cargoCommand(
     optimize: std.builtin.Optimize,
 ) *std.Build.Step.Run {
     const run = b.addSystemCommand(&.{ "cargo", command, "--locked", "--target", rust_target });
-    // Cargo owns incremental dependency tracking for every Rust source and toolchain change.
-    run.has_side_effects = true;
     run.addArg("--manifest-path");
     run.addFileArg2(b.path("bridge/Cargo.toml"), .{ .make_absolute = true });
+    for (BRIDGE_INPUTS) |input| run.addFileInput(b.path(input));
     if (optimize != .debug) run.addArg("--release");
     return run;
 }
