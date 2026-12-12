@@ -1,0 +1,19 @@
+.{
+    .name = .cpui,
+    .version = "0.1.0",
+    .fingerprint = 0x3a00bbee6ee247db,
+    .minimum_zig_version = "0.17.1",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "LICENSE",
+        "include",
+        "src",
+        "bridge/Cargo.toml",
+        "bridge/Cargo.lock",
+        "bridge/src",
+        "bridge/tests",
+        "examples",
+        "tests",
+    },
+}
